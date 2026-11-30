@@ -179,7 +179,7 @@ def detail():
                 images.append(src)
         meta = soup.find("meta", attrs={"name":"description"})
         specs = {}
-        for label, key in [("上牌时间","registration"),("首次上牌","registration"),("排量","engine"),("最大马力","power"),("驱动方式","drive"),("变速箱","transmission"),("燃料类型","fuel")]:
+        for label, key in [("生产日期","production"),("出厂日期","production"),("上牌时间","registration"),("首次上牌","registration"),("排量(mL)","engine"),("排量","engine"),("最大功率","power"),("最大马力","power"),("驱动方式","drive"),("变速箱","transmission"),("燃料类型","fuel")]:
             for node in soup.find_all(string=lambda x: x and x.strip().rstrip("：:")==label):
                 parent = node.parent
                 val = parent.find_next_sibling()
