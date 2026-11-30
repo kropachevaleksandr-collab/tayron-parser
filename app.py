@@ -75,7 +75,11 @@ def page(n):
         trim = re.search(r"\d{3}\s*TSI", t, re.I)
         trim = trim.group().replace(" ","").upper() if trim else ""
         year = re.search(r"(20\d{2})款", t).group(1)
-        result.append(dict(source_title=t, translated_title=translate_title(t), title="Volkswagen Tayron "+year+" "+trim, year=year, trim=trim, mileage=round(mileage*10000) if mileage is not None else None, images=images, url=link, source_price=price*10000 if price is not None else None))
+        meta = a.select_one(".card-kj")
+        info = a.select(".car-info span")
+        heading = a.select_one("h3")
+        full_title = heading.get_text(" ",strip=True) if heading else ""
+        result.append(dict(spec_id=meta.get("specid") if meta else None, listing_id=meta.get("infoid") if meta else None, city=translate_title(info[0].get_text(" ",strip=True)) if info else None, catalog_year=info[1].get_text(" ",strip=True) if len(info)>1 else None, full_trim=translate_title(full_title), source_title=t, translated_title=translate_title(t), title="Volkswagen Tayron "+year+" "+trim, year=year, trim=trim, mileage=round(mileage*10000) if mileage is not None else None, images=images, url=link, source_price=price*10000 if price is not None else None))
     return result
 
 @app.route("/api/photo")
