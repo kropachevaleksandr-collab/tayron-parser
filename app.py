@@ -265,6 +265,16 @@ def browser_test():
     except Exception as e:return jsonify(error=type(e).__name__,message=str(e)[:700]),502
 
 
+
+@app.route("/api/catalog-data-test")
+def catalog_data_test():
+    url=BASE+"/china/dazhong/tanyue/a0_0msdgscncgpi1ltocsp1exa0/"
+    r=requests.get(url,timeout=12)
+    soup=BeautifulSoup(r.text,"html.parser")
+    cards=[a for a in soup.find_all("a",href=True) if "infoid=" in a["href"] and "探岳" in a.get_text(" ",strip=True)]
+    scripts=[dict(id=x.get("id"),type=x.get("type"),size=len(x.get_text()),sample=x.get_text()[:1000]) for x in soup.find_all("script") if len(x.get_text())>100]
+    return jsonify(card_count=len(cards),sample_card=str(cards[0])[:16000] if cards else "",scripts=scripts[:20],field_counts={k:r.text.lower().count(k.lower()) for k in ["piclist","imageList","specid","carid","排量","首次上牌","最大功率","生产日期","autohomecar"]})
+
 @app.route("/api/desktop-test")
 def desktop_test():
     urls=["https://www.che168.com/","https://www.che168.com/china/dazhong/tanyue/","https://wap.che168.com/china/dazhong/tanyue/a0_0msdgscncgpi1ltocsp1exa0/"]
