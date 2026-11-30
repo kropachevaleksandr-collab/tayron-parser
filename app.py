@@ -234,6 +234,13 @@ def gallery_diagnostic():
         try:
             r=requests.get("https://apiuscdt.che168.com"+path,params=p,headers={"User-Agent":"Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36","Referer":ref+"&pvareaid=108223"},timeout=10,allow_redirects=False)
             out.update(status=r.status_code,content_type=r.headers.get("Content-Type",""))
+            if "html" in r.headers.get("Content-Type","").lower():
+                soup=BeautifulSoup(r.text,"html.parser")
+                out["html_title"]=soup.title.get_text(strip=True)[:200] if soup.title else ""
+                out["html_text"]=soup.get_text(" ",strip=True)[:500]
+                out["html_size"]=len(r.content)
+                out["script_count"]=len(soup.find_all("script"))
+                return out
             d=r.json()
             result=d.get("result")
             out.update(returncode=d.get("returncode"),message=str(d.get("message",""))[:200],result_type=type(result).__name__)
