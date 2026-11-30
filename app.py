@@ -9,6 +9,12 @@ from urllib.parse import urlparse
 app = Flask(__name__)
 app.json.ensure_ascii = False
 BASE = "https://wap.che168.com"
+
+def translate_title(t):
+    for a,b in {"探岳":"Volkswagen Tayron","两驱":"передний привод","四驱":"полный привод","豪华":"Luxury","进阶版":"Advanced","尊贵":"Premium","舒适":"Comfort","合肥":"Хэфэй","90天回购保障":"гарантия обратного выкупа 90 дней","黑金会员":"участник Black Gold"}.items():
+        t=t.replace(a,b)
+    return t
+
 def number(pattern, text):
     m = re.search(pattern, text)
     return float(m.group(1)) if m else None
@@ -43,7 +49,7 @@ def page(n):
         trim = re.search(r"\d{3}\s*TSI", t, re.I)
         trim = trim.group().replace(" ","").upper() if trim else ""
         year = re.search(r"(20\d{2})款", t).group(1)
-        result.append(dict(source_title=t, title="Volkswagen Tayron "+year+" "+trim, year=year, trim=trim, mileage=round(mileage*10000) if mileage is not None else None, images=images, url=link, source_price=price*10000 if price is not None else None))
+        result.append(dict(source_title=t, translated_title=translate_title(t), title="Volkswagen Tayron "+year+" "+trim, year=year, trim=trim, mileage=round(mileage*10000) if mileage is not None else None, images=images, url=link, source_price=price*10000 if price is not None else None))
     return result
 
 @app.route("/api/photo")
@@ -127,6 +133,11 @@ def detail():
             src = img.get("data-src") or img.get("data-original") or img.get("src") or ""
             src = requests.compat.urljoin(url, src)
             if re.search(r"autohome|che168|autoimg\.cn", src, re.I) and re.search(r"\.(jpg|jpeg|webp)(?:\?|$)", src, re.I) and not re.search(r"logo|icon|badge|chengxin|avatar", src, re.I) and src not in images:
+                images.append(src)
+        raw = response.text.replace("\\/", "/")
+        for src in re.findall(r'(?:https:)?//2sc2\.autoimg\.cn/[^\s"<>\\]+?\.(?:jpg|jpeg|webp)', raw, re.I):
+            src = requests.compat.urljoin(url, src)
+            if src not in images and "autohomecar" in src.lower():
                 images.append(src)
         meta = soup.find("meta", attrs={"name":"description"})
         return jsonify(images=["/api/photo?url="+requests.utils.quote(x,safe="") for x in images if urlparse(x).hostname=="2sc2.autoimg.cn"][:40], description=meta.get("content","") if meta else "")
