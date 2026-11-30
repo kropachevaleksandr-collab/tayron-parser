@@ -114,6 +114,7 @@ def cars():
                     p = c["source_price"]
                     c["cost"] = None
                     c["source_price"] = round(p+float(os.environ.get("CAR_MARKUP_CNY","10000"))) if p is not None else None
+                    c["model_description"] = translate_title(re.sub(r"\d+(?:\.\d+)?\s*万(?:元)?\s*$", "", c.get("source_title",""))) 
                     c.pop("source_title", None)
                     c.pop("translated_title", None)
                     c["price_available"] = p is not None
@@ -153,13 +154,22 @@ def detail():
     try:
         response = requests.get(url, timeout=10, allow_redirects=False, headers={"User-Agent":"Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36", "Referer":BASE+"/"})
         response.raise_for_status()
+        for _ in range(3):
+            if not response.is_redirect:
+                break
+            target = requests.compat.urljoin(response.url, response.headers.get("Location",""))
+            dest = urlparse(target)
+            if dest.scheme != "https" or dest.hostname not in ("wap.che168.com","www.che168.com","che168.com","pcm.che168.com") or dest.port not in (None,443):
+                return jsonify(error="Недопустимое перенаправление"), 502
+            response = requests.get(target, timeout=8, allow_redirects=False, headers={"User-Agent":"Mozilla/5.0","Referer":BASE+"/"})
+            response.raise_for_status()
         if response.is_redirect:
             return jsonify(error="Источник перенаправляет запрос"), 502
         soup = BeautifulSoup(response.text, "html.parser")
         images = []
         for img in soup.find_all("img"):
             src = img.get("data-src") or img.get("data-original") or img.get("src") or ""
-            src = requests.compat.urljoin(url, src)
+            src = requests.compat.urljoin(response.url, src)
             if re.search(r"autohome|che168|autoimg\.cn", src, re.I) and re.search(r"\.(jpg|jpeg|webp)(?:\?|$)", src, re.I) and not re.search(r"logo|icon|badge|chengxin|avatar", src, re.I) and src not in images:
                 images.append(src)
         raw = response.text.replace("\\/", "/")
@@ -187,7 +197,7 @@ def detail():
             if urlparse(x).hostname == "2sc2.autoimg.cn" and "autohomecar" in x.lower():
                 key = x.split("autohomecar__")[-1].split(".jpg")[0].split(".webp")[0]
                 unique[key] = x
-        return jsonify(images=["/api/photo?url="+requests.utils.quote(x,safe="") for x in unique.values()][:100], description=description, specs=specs)
+        return jsonify(images=["/api/photo?url="+requests.utils.quote(x,safe="") for x in unique.values()][:100], description=translate_title(description), specs=specs)
     except requests.RequestException:
         return jsonify(error="Источник недоступен"), 502
 
