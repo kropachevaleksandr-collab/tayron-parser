@@ -9,7 +9,7 @@ app = Flask(__name__)
 @app.route("/api/cars")
 def cars():
     try:
-        url = "https://wap.che168.com/carlist/dazhong/"
+                url = "https://wap.che168.com/carlist/dazhong/tanyue/"
         response = requests.get(url, timeout=25)
         response.raise_for_status()
         soup = BeautifulSoup(response.text, "html.parser")
