@@ -33,7 +33,7 @@ def page(n):
                 src = requests.compat.urljoin(url, src)
                 if src.startswith("https://") and re.search(r"autohome|che168|autoimg\.cn", src, re.I) and not re.search(r"logo|icon|badge|chengxin|\.svg", src, re.I) and src not in images:
                     images.append("/api/photo?url="+requests.utils.quote(src, safe=""))
-        price_node = a.select_one(".price")
+        price_node = a.select_one(".price-title, .price")
         price = number(r"([\d.]+)\s*万", price_node.get_text("", strip=True)) if price_node else number(r"([\d.]+)\s*万(?:元)?\s*$", t)
         if price is None and a.get("data-price"):
             raw = a["data-price"].strip()
@@ -43,7 +43,7 @@ def page(n):
         trim = re.search(r"\d{3}\s*TSI", t, re.I)
         trim = trim.group().replace(" ","").upper() if trim else ""
         year = re.search(r"(20\d{2})款", t).group(1)
-        result.append(dict(title="Volkswagen Tayron "+year+" "+trim, year=year, trim=trim, mileage=round(mileage*10000) if mileage is not None else None, images=images, url=link, source_price=price*10000 if price is not None else None))
+        result.append(dict(source_title=t, title="Volkswagen Tayron "+year+" "+trim, year=year, trim=trim, mileage=round(mileage*10000) if mileage is not None else None, images=images, url=link, source_price=price*10000 if price is not None else None))
     return result
 
 @app.route("/api/photo")
@@ -80,7 +80,7 @@ def cars():
                     if c["url"] in seen:
                         continue
                     seen.add(c["url"])
-                    p = c.pop("source_price")
+                    p = c["source_price"]
                     c["cost"] = None
                     c["price_available"] = p is not None
                     if p is not None and rate > 0:
@@ -117,7 +117,7 @@ def detail():
     if u.scheme != "https" or u.hostname not in ("wap.che168.com", "www.che168.com", "che168.com", "pcm.che168.com"):
         return jsonify(error="Недопустимый адрес"), 400
     try:
-        response = requests.get(url, timeout=10, allow_redirects=False)
+        response = requests.get(url, timeout=10, allow_redirects=False, headers={"User-Agent":"Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36", "Referer":BASE+"/"})
         response.raise_for_status()
         if response.is_redirect:
             return jsonify(error="Источник перенаправляет запрос"), 502
@@ -129,7 +129,7 @@ def detail():
             if re.search(r"autohome|che168|autoimg\.cn", src, re.I) and re.search(r"\.(jpg|jpeg|webp)(?:\?|$)", src, re.I) and not re.search(r"logo|icon|badge|chengxin|avatar", src, re.I) and src not in images:
                 images.append(src)
         meta = soup.find("meta", attrs={"name":"description"})
-        return jsonify(images=images[:40], description=meta.get("content","") if meta else "")
+        return jsonify(images=["/api/photo?url="+requests.utils.quote(x,safe="") for x in images if urlparse(x).hostname=="2sc2.autoimg.cn"][:40], description=meta.get("content","") if meta else "")
     except requests.RequestException:
         return jsonify(error="Источник недоступен"), 502
 
