@@ -3,7 +3,7 @@ import re
 import requests
 from concurrent.futures import ThreadPoolExecutor
 from bs4 import BeautifulSoup
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -30,7 +30,7 @@ def page(n):
             src = img.get("data-src") or img.get("data-original") or img.get("src")
             if src:
                 src = requests.compat.urljoin(url, src)
-                if src.startswith("https://") and src not in images:
+                if src.startswith("https://") and re.search(r"autohome|che168", src, re.I) and not re.search(r"logo|icon|badge|chengxin|\.svg", src, re.I) and src not in images:
                     images.append(src)
         price = number(r"([\d.]+)\s*万(?:元)?\s*$", t)
         mileage = number(r"([\d.]+)\s*万公里", t)
@@ -46,7 +46,8 @@ def cars():
     rate_date = os.environ.get("VTB_RATE_DATE", "")
     result, errors, seen = [], [], set()
     with ThreadPoolExecutor(max_workers=5) as pool:
-        jobs = {n:pool.submit(page,n) for n in range(1,16)}
+        n = max(1, min(15, request.args.get("page", 1, type=int)))
+        jobs = {n:pool.submit(page,n)}
         for n, job in jobs.items():
             try:
                 for c in job.result():
@@ -62,7 +63,7 @@ def cars():
                     result.append(c)
             except Exception:
                 errors.append(n)
-    return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date)
+    return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date, page=n, pages=15)
 
 @app.route("/")
 def index():
