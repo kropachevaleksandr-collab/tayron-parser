@@ -173,7 +173,7 @@ def che168_api(path, params, referer):
     r.raise_for_status()
     data = r.json()
     if data.get("returncode") != 0:
-        raise ValueError("Che168 API rejected request")
+        raise ValueError("Che168 API returncode="+str(data.get("returncode"))[:40])
     return data.get("result")
 
 def api_car_detail(infoid):
@@ -219,6 +219,37 @@ def api_car_detail(infoid):
     return dict(images=["/api/photo?url="+requests.utils.quote(x,safe="") for x in images][:100],
         description=translate_title(remark), specs=specs, equipment=equipment, source="Che168 API")
 
+
+@app.route("/api/gallery-diagnostic")
+def gallery_diagnostic():
+    import hashlib
+    infoid="60485492"
+    ref="https://pcm.che168.com/2023/cardetail_rn/index?infoid="+infoid
+    params=dict(infoid=infoid,deviceid="df9092e4-30d1-4cde-be8a-fdce987219cd",gpscid="0",iscardetailab="B",encryptinfo="",_appid="2sc.m",v="11.41.5")
+    def probe(path,p,original):
+        p=dict(p)
+        calculated=hashlib.md5(("com.rnw.www"+"".join(k+p[k] for k in sorted(p))+"com.rnw.www").encode()).hexdigest()
+        p["_sign"]=original
+        out=dict(signature_matches=calculated==original)
+        try:
+            r=requests.get("https://apiuscdt.che168.com"+path,params=p,headers={"User-Agent":"Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Mobile Safari/537.36","Referer":ref+"&pvareaid=108223"},timeout=10,allow_redirects=False)
+            out.update(status=r.status_code,content_type=r.headers.get("Content-Type",""))
+            d=r.json()
+            result=d.get("result")
+            out.update(returncode=d.get("returncode"),message=str(d.get("message",""))[:200],result_type=type(result).__name__)
+            def fields(obj,depth=0):
+                if depth>3:return type(obj).__name__
+                if isinstance(obj,dict):return {k:fields(v,depth+1) for k,v in list(obj.items())[:100]}
+                if isinstance(obj,list):return {"count":len(obj),"first":fields(obj[0],depth+1) if obj else None}
+                return type(obj).__name__
+            out["structure"]=fields(result)
+        except (requests.RequestException,ValueError) as e:
+            out["error"]=type(e).__name__
+        return out
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a=pool.submit(probe,"/apic/v2/car/getcarinfo",params,"42c24b9ebc7101614febdca72f03ff18")
+        b=pool.submit(probe,"/api/v1/car/getparamtypeitems",dict(infoid=infoid,_appid="2sc.m",v="11.41.5"),"59d1d73110c239f6438b0d0db37f71e2")
+        return jsonify(car=a.result(),specs=b.result())
 
 @app.route("/api/detail")
 def detail():
