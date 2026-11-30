@@ -15,6 +15,30 @@ def translate_title(t):
         t=t.replace(a,b)
     return t
 
+
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+_rate_cache = (0, 0, "")
+def exchange_rate():
+    global _rate_cache
+    day = datetime.now(ZoneInfo("Europe/Moscow")).strftime("%d.%m.%Y")
+    if _rate_cache[0] > time.time() and _rate_cache[2] == day:
+        return _rate_cache[1], day
+    try:
+        res = requests.get("https://brobank.ru/banki/vtb/kurs-valut/", timeout=5)
+        res.raise_for_status()
+        txt = BeautifulSoup(res.text, "html.parser").get_text(" ", strip=True)
+        m = re.search(r"Китайский юань\s+Покупка\s+Продажа\s+Курс ЦБ\s+([\d.,]+)(?:\s+[+-][\d.,]+)?\s+([\d.,]+)", txt)
+        if m and day in txt:
+            rate = float(m.group(2).replace(",", "."))
+            if 1 < rate < 100:
+                _rate_cache = (time.time()+900, rate, day)
+                return rate, day
+    except (requests.RequestException, ValueError):
+        pass
+    return 0, ""
+
 def number(pattern, text):
     m = re.search(pattern, text)
     return float(m.group(1)) if m else None
@@ -74,8 +98,7 @@ def photo():
 
 @app.route("/api/cars")
 def cars():
-    rate = float(os.environ.get("VTB_CNY_RATE", "0"))
-    rate_date = os.environ.get("VTB_RATE_DATE", "")
+    rate, rate_date = exchange_rate()
     result, errors, seen = [], [], set()
     with ThreadPoolExecutor(max_workers=5) as pool:
         n = max(1, min(15, request.args.get("page", 1, type=int)))
@@ -88,6 +111,9 @@ def cars():
                     seen.add(c["url"])
                     p = c["source_price"]
                     c["cost"] = None
+                    c["source_price"] = round(p+float(os.environ.get("CAR_MARKUP_CNY","10000"))) if p is not None else None
+                    c.pop("source_title", None)
+                    c.pop("translated_title", None)
                     c["price_available"] = p is not None
                     if p is not None and rate > 0:
                         sale = (p+float(os.environ.get("CAR_MARKUP_CNY","10000")))*rate
@@ -96,7 +122,7 @@ def cars():
                     result.append(c)
             except Exception:
                 errors.append(n)
-    return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date, page=n, pages=15)
+    return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date, rate_source="Brobank: справочный курс продажи ВТБ", page=n, pages=15)
 
 @app.route("/api/diagnostic")
 def diagnostic():
