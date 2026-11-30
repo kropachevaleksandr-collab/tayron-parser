@@ -275,6 +275,21 @@ def catalog_data_test():
     scripts=[dict(id=x.get("id"),type=x.get("type"),size=len(x.get_text()),sample=x.get_text()[:1000]) for x in soup.find_all("script") if len(x.get_text())>100]
     return jsonify(card_count=len(cards),sample_card=str(cards[0])[:16000] if cards else "",scripts=scripts[:20],field_counts={k:r.text.lower().count(k.lower()) for k in ["piclist","imageList","specid","carid","排量","首次上牌","最大功率","生产日期","autohomecar"]})
 
+
+@app.route("/api/dealer-test")
+def dealer_test():
+    url="https://www.che168.com/dealer/113985/60619426.html"
+    try:
+        r=requests.get(url,timeout=12,allow_redirects=False)
+        soup=BeautifulSoup(r.text,"html.parser")
+        images=[]
+        for img in soup.find_all("img"):
+            for attr in ("src","data-src","data-original","data-url"):
+                v=img.get(attr)
+                if v and "autohomecar" in v and v not in images:images.append(v)
+        return jsonify(status=r.status_code,size=len(r.content),title=soup.title.get_text(strip=True) if soup.title else "",location=r.headers.get("Location"),image_count=len(images),images=images[:60],text=soup.get_text(" ",strip=True)[:500])
+    except requests.RequestException as e:return jsonify(error=type(e).__name__),502
+
 @app.route("/api/desktop-test")
 def desktop_test():
     urls=["https://www.che168.com/","https://www.che168.com/china/dazhong/tanyue/","https://wap.che168.com/china/dazhong/tanyue/a0_0msdgscncgpi1ltocsp1exa0/"]
