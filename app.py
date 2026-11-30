@@ -220,6 +220,50 @@ def api_car_detail(infoid):
         description=translate_title(remark), specs=specs, equipment=equipment, source="Che168 API")
 
 
+
+from threading import Lock
+_browser_lock=Lock()
+def browser_gallery(infoid):
+    from playwright.sync_api import sync_playwright
+    url="https://pcm.che168.com/2023/cardetail_rn/index?infoid="+infoid
+    with _browser_lock:
+        with sync_playwright() as p:
+            browser=p.chromium.launch(headless=True)
+            try:
+                page=browser.new_page(viewport={"width":390,"height":844},is_mobile=True,has_touch=True)
+                gallery=[]
+                def response(res):
+                    if "/car/getcarinfo?" not in res.url:return
+                    try:
+                        result=res.json().get("result")
+                    except Exception:return
+                    def walk(obj):
+                        if isinstance(obj,dict):
+                            for k,v in obj.items():
+                                if k.lower()=="piclist": collect(v)
+                                elif isinstance(v,(dict,list)):walk(v)
+                        elif isinstance(obj,list):
+                            for v in obj:walk(v)
+                    def collect(obj):
+                        if isinstance(obj,dict):
+                            for v in obj.values():collect(v)
+                        elif isinstance(obj,list):
+                            for v in obj:collect(v)
+                        elif isinstance(obj,str):
+                            u=requests.compat.urljoin(url,obj)
+                            if urlparse(u).hostname=="2sc2.autoimg.cn" and "autohomecar" in u and u not in gallery:gallery.append(u)
+                    walk(result)
+                page.on("response",response)
+                page.goto(url,wait_until="domcontentloaded",timeout=20000)
+                page.wait_for_timeout(6000)
+                return dict(images=["/api/photo?url="+requests.utils.quote(u,safe="") for u in gallery][:100],title=page.title(),source="browser")
+            finally:browser.close()
+
+@app.route("/api/browser-test")
+def browser_test():
+    try:return jsonify(browser_gallery("60485492"))
+    except Exception as e:return jsonify(error=type(e).__name__,message=str(e)[:700]),502
+
 @app.route("/api/gallery-diagnostic")
 def gallery_diagnostic():
     import hashlib
