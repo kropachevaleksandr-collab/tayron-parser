@@ -237,6 +237,14 @@ def recycling_fee(age_group, cc, kw, eligible):
     row = next(row for row in RECYCLE_2026 if kw<=row[0])
     return round(20000*row[2 if old else 1])
 
+# PP RF 1637, as amended by 1638: effective 2026-01-01.
+CLEARANCE_FEES = [(200000,1231),(450000,2462),(1200000,4924),(2700000,13541),(4200000,18465),(5500000,21344),(10000000,49240),(float("inf"),73860)]
+
+def clearance_fee(value_rub):
+    if not value_rub > 0:
+        raise ValueError("Invalid customs value")
+    return next(fee for ceiling,fee in CLEARANCE_FEES if value_rub <= ceiling)
+
 @app.route("/api/customs/duty")
 def duty_api():
     try:
@@ -254,7 +262,9 @@ def duty_api():
         duty = customs_duty(group,cc,value*rates["CNY"]/rates["EUR"],rates["EUR"])
         kw = request.args.get("kw",type=float)
         recycling = recycling_fee(group,cc,kw,request.args.get("eligible")=="1") if kw is not None else None
-        return jsonify(duty=duty, currency_date=root.attrib.get("Date"), customs_value_rub=round(value*rates["CNY"]), recycling=recycling, clearance_fee=None, total=None, source="EEC 107 Annex 2 Table 2")
+        fee = clearance_fee(value*rates["CNY"])
+        total = duty+fee+recycling if recycling is not None else None
+        return jsonify(duty=duty, currency_date=root.attrib.get("Date"), customs_value_rub=round(value*rates["CNY"]), recycling=recycling, clearance_fee=fee, total=total, source="EEC 107 Annex 2 Table 2")
     except (ValueError,TypeError):
         return jsonify(error="Проверьте объём, возраст и таможенную стоимость"),400
     except (requests.RequestException,ET.ParseError,KeyError):
