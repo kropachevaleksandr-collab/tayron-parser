@@ -70,11 +70,13 @@ def cars():
 def detail():
     url = request.args.get("url", "")
     u = urlparse(url)
-    if u.scheme != "https" or u.hostname not in ("wap.che168.com", "www.che168.com", "che168.com"):
+    if u.scheme != "https" or u.hostname not in ("wap.che168.com", "www.che168.com", "che168.com", "pcm.che168.com"):
         return jsonify(error="Недопустимый адрес"), 400
     try:
         response = requests.get(url, timeout=10, allow_redirects=False)
         response.raise_for_status()
+        if response.is_redirect:
+            return jsonify(error="Источник перенаправляет запрос"), 502
         soup = BeautifulSoup(response.text, "html.parser")
         images = []
         for img in soup.find_all("img"):
