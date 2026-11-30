@@ -1,37 +1,72 @@
 import os
 import re
 import requests
+from concurrent.futures import ThreadPoolExecutor
 from bs4 import BeautifulSoup
 from flask import Flask, jsonify
 
 app = Flask(__name__)
+app.json.ensure_ascii = False
+BASE = "https://wap.che168.com"
+def number(pattern, text):
+    m = re.search(pattern, text)
+    return float(m.group(1)) if m else None
+
+def page(n):
+    url = BASE + "/china/dazhong/tanyue/a0_0msdgscncgpi1ltocsp%dexa0/" % (1+3*(n-1))
+    response = requests.get(url, timeout=8)
+    response.raise_for_status()
+    soup = BeautifulSoup(response.text, "html.parser")
+    result = []
+    for a in soup.find_all("a", href=True):
+        t = a.get_text(" ", strip=True)
+        if "探岳" not in t or not re.search(r"20\d{2}款", t):
+            continue
+        link = requests.compat.urljoin(url, a["href"])
+        if not link.startswith("https://") or link == url:
+            continue
+        images = []
+        for img in a.find_all("img"):
+            src = img.get("data-src") or img.get("data-original") or img.get("src")
+            if src:
+                src = requests.compat.urljoin(url, src)
+                if src.startswith("https://") and src not in images:
+                    images.append(src)
+        price = number(r"([\d.]+)\s*万(?:元)?\s*$", t)
+        mileage = number(r"([\d.]+)\s*万公里", t)
+        trim = re.search(r"\d{3}\s*TSI", t, re.I)
+        trim = trim.group().replace(" ","").upper() if trim else ""
+        year = re.search(r"(20\d{2})款", t).group(1)
+        result.append(dict(title="Volkswagen Tayron "+year+" "+trim, year=year, trim=trim, mileage=round(mileage*10000) if mileage is not None else None, images=images, url=link, source_price=price*10000 if price is not None else None))
+    return result
 
 @app.route("/api/cars")
 def cars():
-    try:
-        url = "https://wap.che168.com/carlist/dazhong/tanyue/"
-        response = requests.get(url, timeout=25)
-        response.raise_for_status()
-        soup = BeautifulSoup(response.text, "html.parser")
-        result = []
-        for a in soup.find_all("a", href=True):
-            text = a.get_text(" ", strip=True)
-            if "探岳" not in text:
-                continue
-            result.append({
-                "title": text.replace("大众", "Volkswagen").replace("探岳", "Tayron"),
-                "url": requests.compat.urljoin(url, a["href"])
-            })
-        return jsonify({"cars": result})
-    except Exception as e:
-        return jsonify({"error": str(e)}), 502
+    rate = float(os.environ.get("VTB_CNY_RATE", "0"))
+    rate_date = os.environ.get("VTB_RATE_DATE", "")
+    result, errors, seen = [], [], set()
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        jobs = {n:pool.submit(page,n) for n in range(1,16)}
+        for n, job in jobs.items():
+            try:
+                for c in job.result():
+                    if c["url"] in seen:
+                        continue
+                    seen.add(c["url"])
+                    p = c.pop("source_price")
+                    c["cost"] = None
+                    if p is not None and rate > 0:
+                        sale = (p+float(os.environ.get("CAR_MARKUP_CNY","10000")))*rate
+                        china = 17000*rate
+                        c["cost"] = dict(car=round(sale), china=round(china), transfer=round((sale+china)*.02), broker=50000, delivery=190000, agent=50000, customs=None)
+                    result.append(c)
+            except Exception:
+                errors.append(n)
+    return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date)
 
 @app.route("/")
 def index():
     return app.send_static_file("index.html")
 
 if __name__ == "__main__":
-    app.run(
-        host="0.0.0.0",
-        port=int(os.environ.get("PORT", 8080))
-    )
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT",8080)))
