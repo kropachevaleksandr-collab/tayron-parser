@@ -232,6 +232,10 @@ def recycling_fee(age_group, cc, kw, eligible):
     old = age_group!="0-3"
     if eligible and cc<=3000 and kw<=117.68:
         return 5200 if old else 3400
+    if eligible and 2000<cc<=3000 and 117.68<kw<=205.94:
+        rows = [(139.75,115.34,172.8),(161.81,118.2,175.08),(183.88,120.12,177.6),(205.94,126,183)]
+        row = next(row for row in rows if kw<=row[0])
+        return round(20000*row[2 if old else 1])
     if not 1000<cc<=2000:
         return None
     row = next(row for row in RECYCLE_2026 if kw<=row[0])
