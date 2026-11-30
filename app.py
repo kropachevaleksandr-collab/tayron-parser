@@ -4,6 +4,7 @@ import requests
 from concurrent.futures import ThreadPoolExecutor
 from bs4 import BeautifulSoup
 from flask import Flask, jsonify, request
+from urllib.parse import urlparse
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -64,6 +65,27 @@ def cars():
             except Exception:
                 errors.append(n)
     return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date, page=n, pages=15)
+
+@app.route("/api/detail")
+def detail():
+    url = request.args.get("url", "")
+    u = urlparse(url)
+    if u.scheme != "https" or u.hostname not in ("wap.che168.com", "www.che168.com", "che168.com"):
+        return jsonify(error="Недопустимый адрес"), 400
+    try:
+        response = requests.get(url, timeout=10, allow_redirects=False)
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, "html.parser")
+        images = []
+        for img in soup.find_all("img"):
+            src = img.get("data-src") or img.get("data-original") or img.get("src") or ""
+            src = requests.compat.urljoin(url, src)
+            if re.search(r"autohome|che168", src, re.I) and re.search(r"\.(jpg|jpeg|webp)(?:\?|$)", src, re.I) and not re.search(r"logo|icon|badge|chengxin|avatar", src, re.I) and src not in images:
+                images.append(src)
+        meta = soup.find("meta", attrs={"name":"description"})
+        return jsonify(images=images[:40], description=meta.get("content","") if meta else "")
+    except requests.RequestException:
+        return jsonify(error="Источник недоступен"), 502
 
 @app.route("/")
 def index():
