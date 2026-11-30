@@ -35,6 +35,10 @@ def page(n):
                     images.append("/api/photo?url="+requests.utils.quote(src, safe=""))
         price_node = a.select_one(".price")
         price = number(r"([\d.]+)\s*万", price_node.get_text("", strip=True)) if price_node else number(r"([\d.]+)\s*万(?:元)?\s*$", t)
+        if price is None and a.get("data-price"):
+            raw = a["data-price"].strip()
+            if re.fullmatch(r"\d+(?:\.\d+)?", raw) and 0 < float(raw) < 1000:
+                price = float(raw)
         mileage = number(r"([\d.]+)\s*万公里", t)
         trim = re.search(r"\d{3}\s*TSI", t, re.I)
         trim = trim.group().replace(" ","").upper() if trim else ""
