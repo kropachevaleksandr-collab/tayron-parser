@@ -219,6 +219,24 @@ def customs_duty(age_group, cc, value_eur, eur_rub):
     row = next(row for row in DUTY_VOLUME if cc<=row[0])
     return round(cc*row[1 if age_group=="3-5" else 2]*eur_rub)
 
+
+# 2026 recycling coefficients for conventional M1 engines 1001–2000 cc.
+RECYCLE_2026 = [(117.68,40.04,70.44),(139.75,45,74.64),(161.81,47.64,79.2),(183.88,50.52,83.88),(205.94,57.12,91.92),(228,64.56,100.56),(250.07,72.96,110.16),(272.13,83.16,120.6),(294.20,94.8,132),(316.26,108,144.6),(338.33,123.24,158.4),(367.75,140.4,173.4),(float("inf"),160.08,189.84)]
+
+def recycling_fee(age_group, cc, kw, eligible):
+    from math import isfinite
+    if datetime.now(ZoneInfo("Europe/Moscow")).year != 2026:
+        return None
+    if age_group not in ("0-3","3-5","5+") or not (cc>0 and isfinite(kw) and kw>0):
+        raise ValueError("Invalid recycling inputs")
+    old = age_group!="0-3"
+    if eligible and cc<=3000 and kw<=117.68:
+        return 5200 if old else 3400
+    if not 1000<cc<=2000:
+        return None
+    row = next(row for row in RECYCLE_2026 if kw<=row[0])
+    return round(20000*row[2 if old else 1])
+
 @app.route("/api/customs/duty")
 def duty_api():
     try:
@@ -234,7 +252,9 @@ def duty_api():
         root = ET.fromstring(response.content)
         rates = {v.findtext("CharCode"):float(v.findtext("Value").replace(",","."))/int(v.findtext("Nominal")) for v in root.findall("Valute")}
         duty = customs_duty(group,cc,value*rates["CNY"]/rates["EUR"],rates["EUR"])
-        return jsonify(duty=duty, currency_date=root.attrib.get("Date"), customs_value_rub=round(value*rates["CNY"]), recycling=None, clearance_fee=None, total=None, source="EEC 107 Annex 2 Table 2")
+        kw = request.args.get("kw",type=float)
+        recycling = recycling_fee(group,cc,kw,request.args.get("eligible")=="1") if kw is not None else None
+        return jsonify(duty=duty, currency_date=root.attrib.get("Date"), customs_value_rub=round(value*rates["CNY"]), recycling=recycling, clearance_fee=None, total=None, source="EEC 107 Annex 2 Table 2")
     except (ValueError,TypeError):
         return jsonify(error="Проверьте объём, возраст и таможенную стоимость"),400
     except (requests.RequestException,ET.ParseError,KeyError):
