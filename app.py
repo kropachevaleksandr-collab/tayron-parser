@@ -26,16 +26,18 @@ def exchange_rate():
     if _rate_cache[0] > time.time() and _rate_cache[2] == day:
         return _rate_cache[1], day
     try:
-        res = requests.get("https://brobank.ru/banki/vtb/kurs-valut/", timeout=5)
+        import xml.etree.ElementTree as ET
+        res = requests.get("https://www.cbr.ru/scripts/XML_daily.asp", params={"date_req":day.replace(".","/")}, timeout=8)
         res.raise_for_status()
-        txt = BeautifulSoup(res.text, "html.parser").get_text(" ", strip=True)
-        m = re.search(r"Китайский юань\s+Покупка\s+Продажа\s+Курс ЦБ\s+([\d.,]+)(?:\s+[+-][\d.,]+)?\s+([\d.,]+)", txt)
-        if m and day in txt:
-            rate = float(m.group(2).replace(",", "."))
-            if 1 < rate < 100:
-                _rate_cache = (time.time()+900, rate, day)
-                return rate, day
-    except (requests.RequestException, ValueError):
+        root = ET.fromstring(res.content)
+        for v in root.findall("Valute"):
+            if v.findtext("CharCode") == "CNY":
+                base = float(v.findtext("Value").replace(",", ".")) / int(v.findtext("Nominal"))
+                rate = round(base + float(os.environ.get("CNY_RATE_SPREAD", "0.2664")), 4)
+                if 1 < rate < 100:
+                    _rate_cache = (time.time()+900, rate, day)
+                    return rate, root.attrib.get("Date", day)
+    except (requests.RequestException, ValueError, ET.ParseError):
         pass
     return 0, ""
 
@@ -122,7 +124,7 @@ def cars():
                     result.append(c)
             except Exception:
                 errors.append(n)
-    return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date, rate_source="Brobank: справочный курс продажи ВТБ", page=n, pages=15)
+    return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date, rate_source="ЦБ РФ + фиксированная надбавка", page=n, pages=15)
 
 @app.route("/api/diagnostic")
 def diagnostic():
