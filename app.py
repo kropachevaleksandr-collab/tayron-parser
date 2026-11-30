@@ -205,5 +205,41 @@ def detail():
 def index():
     return app.send_static_file("index.html")
 
+
+# EEC Decision 107, Annex 2, Table 2: conventional passenger cars, personal use.
+DUTY_VOLUME = [(1000,1.5,3),(1500,1.7,3.2),(1800,2.5,3.5),(2300,2.7,4.8),(3000,3,5),(float("inf"),3.6,5.7)]
+DUTY_VALUE = [(8500,.54,2.5),(16700,.48,3.5),(42300,.48,5.5),(84500,.48,7.5),(169000,.48,15),(float("inf"),.48,20)]
+
+def customs_duty(age_group, cc, value_eur, eur_rub):
+    if age_group not in ("0-3","3-5","5+") or not (cc>0 and value_eur>0 and eur_rub>0):
+        raise ValueError("Invalid customs inputs")
+    if age_group=="0-3":
+        _, pct, minimum = next(row for row in DUTY_VALUE if value_eur<=row[0])
+        return round(max(value_eur*pct,cc*minimum)*eur_rub)
+    row = next(row for row in DUTY_VOLUME if cc<=row[0])
+    return round(cc*row[1 if age_group=="3-5" else 2]*eur_rub)
+
+@app.route("/api/customs/duty")
+def duty_api():
+    try:
+        import math
+        import xml.etree.ElementTree as ET
+        cc = request.args.get("cc",type=int)
+        value = request.args.get("value_cny",type=float)
+        group = request.args.get("age_group","")
+        if not cc or not value or not math.isfinite(value) or cc>20000 or value>100000000:
+            raise ValueError()
+        response = requests.get("https://www.cbr.ru/scripts/XML_daily.asp",timeout=8)
+        response.raise_for_status()
+        root = ET.fromstring(response.content)
+        rates = {v.findtext("CharCode"):float(v.findtext("Value").replace(",","."))/int(v.findtext("Nominal")) for v in root.findall("Valute")}
+        duty = customs_duty(group,cc,value*rates["CNY"]/rates["EUR"],rates["EUR"])
+        return jsonify(duty=duty, currency_date=root.attrib.get("Date"), customs_value_rub=round(value*rates["CNY"]), recycling=None, clearance_fee=None, total=None, source="EEC 107 Annex 2 Table 2")
+    except (ValueError,TypeError):
+        return jsonify(error="Проверьте объём, возраст и таможенную стоимость"),400
+    except (requests.RequestException,ET.ParseError,KeyError):
+        return jsonify(error="Курс ЦБ недоступен"),502
+
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT",8080)))
