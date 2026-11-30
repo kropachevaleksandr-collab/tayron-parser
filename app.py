@@ -117,7 +117,7 @@ def cars():
     rate, rate_date = exchange_rate()
     result, errors, seen = [], [], set()
     with ThreadPoolExecutor(max_workers=5) as pool:
-        n = max(1, min(15, request.args.get("page", 1, type=int)))
+        n = max(1, min(100, request.args.get("page", 1, type=int)))
         jobs = {n:pool.submit(page,n)}
         for n, job in jobs.items():
             try:
@@ -140,7 +140,7 @@ def cars():
                     result.append(c)
             except Exception:
                 errors.append(n)
-    return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date, rate_source="ЦБ РФ + фиксированная надбавка", page=n, pages=15)
+    return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date, rate_source="ЦБ РФ + фиксированная надбавка", page=n, pages=46)
 
 @app.route("/api/diagnostic")
 def diagnostic():
