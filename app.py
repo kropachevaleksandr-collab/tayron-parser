@@ -102,6 +102,16 @@ def photo():
     except requests.RequestException:
         return "", 502
 
+
+# Factory reference: VW / Autohome Tayron specification tables.
+FACTORY_SPECS = {
+    "58703": {"engine":"1395 см³","power":"110 кВт","drive":"Передний","transmission":"7-ступенчатая DSG","fuel":"Бензин"},
+    "36350": {"engine":"1984 см³","power":"137 кВт","drive":"Передний","transmission":"7-ступенчатая DSG","fuel":"Бензин","emissions":"China V"},
+    "49103": {"engine":"1984 см³","power":"137 кВт","drive":"Передний","transmission":"7-ступенчатая DSG","fuel":"Бензин"},
+}
+def factory_specs(spec_id):
+    return FACTORY_SPECS.get(str(spec_id), {})
+
 @app.route("/api/cars")
 def cars():
     rate, rate_date = exchange_rate()
@@ -116,6 +126,7 @@ def cars():
                         continue
                     seen.add(c["url"])
                     p = c["source_price"]
+                    c["factory_specs"] = factory_specs(c.get("spec_id"))
                     c["cost"] = None
                     c["source_price"] = round(p+float(os.environ.get("CAR_MARKUP_CNY","10000"))) if p is not None else None
                     c["model_description"] = translate_title(re.sub(r"\d+(?:\.\d+)?\s*万(?:元)?\s*$", "", c.get("source_title",""))) 
