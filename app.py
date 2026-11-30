@@ -264,6 +264,24 @@ def browser_test():
     try:return jsonify(browser_gallery("60485492"))
     except Exception as e:return jsonify(error=type(e).__name__,message=str(e)[:700]),502
 
+
+@app.route("/api/desktop-test")
+def desktop_test():
+    urls=["https://www.che168.com/","https://www.che168.com/china/dazhong/tanyue/","https://wap.che168.com/china/dazhong/tanyue/a0_0msdgscncgpi1ltocsp1exa0/"]
+    def inspect(url):
+        try:
+            r=requests.get(url,timeout=10,headers={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"},allow_redirects=False)
+            soup=BeautifulSoup(r.text,"html.parser")
+            links=[]
+            for a in soup.find_all("a",href=True):
+                if "探岳" in a.get_text(" ",strip=True):
+                    href=requests.compat.urljoin(url,a["href"])
+                    if href not in links:links.append(href)
+            return dict(url=url,status=r.status_code,title=soup.title.get_text(strip=True) if soup.title else "",size=len(r.content),location=r.headers.get("Location"),listing_links=links[:12])
+        except requests.RequestException as e:return dict(url=url,error=type(e).__name__)
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        return jsonify(list(pool.map(inspect,urls)))
+
 @app.route("/api/gallery-diagnostic")
 def gallery_diagnostic():
     import hashlib
