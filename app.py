@@ -27,13 +27,14 @@ def page(n):
         if not link.startswith("https://") or link == url:
             continue
         images = []
-        for img in a.find_all("img"):
+        for img in a.select(".card-left img, img.card-abs-img"):
             src = img.get("data-src") or img.get("data-original") or img.get("src")
             if src:
                 src = requests.compat.urljoin(url, src)
-                if src.startswith("https://") and re.search(r"autohome|che168", src, re.I) and not re.search(r"logo|icon|badge|chengxin|\.svg", src, re.I) and src not in images:
+                if src.startswith("https://") and re.search(r"autohome|che168|autoimg\.cn", src, re.I) and not re.search(r"logo|icon|badge|chengxin|\.svg", src, re.I) and src not in images:
                     images.append(src)
-        price = number(r"([\d.]+)\s*万(?:元)?\s*$", t)
+        price_node = a.select_one(".price")
+        price = number(r"([\d.]+)\s*万", price_node.get_text(" ", strip=True)) if price_node else number(r"([\d.]+)\s*万(?:元)?\s*$", t)
         mileage = number(r"([\d.]+)\s*万公里", t)
         trim = re.search(r"\d{3}\s*TSI", t, re.I)
         trim = trim.group().replace(" ","").upper() if trim else ""
@@ -100,7 +101,7 @@ def detail():
         for img in soup.find_all("img"):
             src = img.get("data-src") or img.get("data-original") or img.get("src") or ""
             src = requests.compat.urljoin(url, src)
-            if re.search(r"autohome|che168", src, re.I) and re.search(r"\.(jpg|jpeg|webp)(?:\?|$)", src, re.I) and not re.search(r"logo|icon|badge|chengxin|avatar", src, re.I) and src not in images:
+            if re.search(r"autohome|che168|autoimg\.cn", src, re.I) and re.search(r"\.(jpg|jpeg|webp)(?:\?|$)", src, re.I) and not re.search(r"logo|icon|badge|chengxin|avatar", src, re.I) and src not in images:
                 images.append(src)
         meta = soup.find("meta", attrs={"name":"description"})
         return jsonify(images=images[:40], description=meta.get("content","") if meta else "")
