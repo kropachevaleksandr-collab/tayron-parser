@@ -3,7 +3,7 @@ import re
 import requests
 from concurrent.futures import ThreadPoolExecutor
 from bs4 import BeautifulSoup
-from flask import Flask, jsonify, request
+from flask import Flask, jsonify, request, Response
 from urllib.parse import urlparse
 
 app = Flask(__name__)
@@ -32,15 +32,35 @@ def page(n):
             if src:
                 src = requests.compat.urljoin(url, src)
                 if src.startswith("https://") and re.search(r"autohome|che168|autoimg\.cn", src, re.I) and not re.search(r"logo|icon|badge|chengxin|\.svg", src, re.I) and src not in images:
-                    images.append(src)
+                    images.append("/api/photo?url="+requests.utils.quote(src, safe=""))
         price_node = a.select_one(".price")
-        price = number(r"([\d.]+)\s*万", price_node.get_text(" ", strip=True)) if price_node else number(r"([\d.]+)\s*万(?:元)?\s*$", t)
+        price = number(r"([\d.]+)\s*万", price_node.get_text("", strip=True)) if price_node else number(r"([\d.]+)\s*万(?:元)?\s*$", t)
         mileage = number(r"([\d.]+)\s*万公里", t)
         trim = re.search(r"\d{3}\s*TSI", t, re.I)
         trim = trim.group().replace(" ","").upper() if trim else ""
         year = re.search(r"(20\d{2})款", t).group(1)
         result.append(dict(title="Volkswagen Tayron "+year+" "+trim, year=year, trim=trim, mileage=round(mileage*10000) if mileage is not None else None, images=images, url=link, source_price=price*10000 if price is not None else None))
     return result
+
+@app.route("/api/photo")
+def photo():
+    url = request.args.get("url", "")
+    u = urlparse(url)
+    if u.scheme != "https" or u.hostname != "2sc2.autoimg.cn" or u.port not in (None, 443):
+        return "", 400
+    try:
+        with requests.get(url, headers={"Referer": BASE+"/", "User-Agent":"Mozilla/5.0"}, timeout=10, allow_redirects=False, stream=True) as resp:
+            kind = resp.headers.get("Content-Type","").split(";")[0]
+            if resp.status_code != 200 or kind not in ("image/jpeg","image/png","image/webp"):
+                return "", 502
+            data = bytearray()
+            for chunk in resp.iter_content(65536):
+                data.extend(chunk)
+                if len(data)>10000000:
+                    return "", 502
+            return Response(bytes(data), mimetype=kind, headers={"Cache-Control":"public, max-age=86400"})
+    except requests.RequestException:
+        return "", 502
 
 @app.route("/api/cars")
 def cars():
@@ -58,6 +78,7 @@ def cars():
                     seen.add(c["url"])
                     p = c.pop("source_price")
                     c["cost"] = None
+                    c["price_available"] = p is not None
                     if p is not None and rate > 0:
                         sale = (p+float(os.environ.get("CAR_MARKUP_CNY","10000")))*rate
                         china = 17000*rate
