@@ -160,12 +160,81 @@ def diagnostic():
     with ThreadPoolExecutor(max_workers=2) as pool:
         return jsonify(dict(pool.map(inspect, urls.items())))
 
+
+def che168_api(path, params, referer):
+    import hashlib
+    params = {k:str(v) for k,v in params.items()}
+    params.update(_appid="2sc.m", v="11.41.5")
+    payload = "com.rnw.www" + "".join(k+params[k] for k in sorted(params)) + "com.rnw.www"
+    params["_sign"] = hashlib.md5(payload.encode("utf-8")).hexdigest()
+    r = requests.get("https://apiuscdt.che168.com"+path, params=params,
+        headers={"User-Agent":"Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36","Referer":referer,"Origin":"https://pcm.che168.com"},
+        timeout=8, allow_redirects=False)
+    r.raise_for_status()
+    data = r.json()
+    if data.get("returncode") != 0:
+        raise ValueError("Che168 API rejected request")
+    return data.get("result")
+
+def api_car_detail(infoid):
+    import uuid
+    ref = "https://pcm.che168.com/2023/cardetail_rn/index?infoid="+infoid
+    params = dict(infoid=infoid, deviceid=str(uuid.uuid4()), gpscid=0, iscardetailab="B", encryptinfo="")
+    def get(path, p):
+        try:
+            return che168_api(path,p,ref)
+        except (requests.RequestException, ValueError, TypeError):
+            return None
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        a = pool.submit(get,"/apic/v2/car/getcarinfo",params)
+        b = pool.submit(get,"/api/v1/car/getparamtypeitems",dict(infoid=infoid))
+        car, groups = a.result(), b.result()
+    car = car if isinstance(car,dict) else {}
+    specs, equipment, images = {}, [], []
+    labels = {"首次上牌时间":"registration","生产日期":"production","出厂日期":"production","排量(mL)":"engine","最大功率(kW)":"power","最大马力(Ps)":"horsepower","驱动方式":"drive","变速箱":"transmission","燃料形式":"fuel","环保标准":"emissions","车型名称":"trim","车身颜色":"color"}
+    for group in groups if isinstance(groups,list) else []:
+        if not isinstance(group,dict): continue
+        for item in group.get("data") or []:
+            if not isinstance(item,dict): continue
+            name, val = item.get("name"), item.get("content")
+            if not isinstance(val,(str,int,float)) or str(val) in ("","-"): continue
+            val = str(val)
+            equipment.append(dict(name=name,content=val,group=group.get("title")))
+            key = labels.get(name)
+            if key:
+                specs[key] = val + (" см³" if key=="engine" else " кВт" if key=="power" else "")
+    def collect(obj):
+        if isinstance(obj,list):
+            for x in obj: collect(x)
+        elif isinstance(obj,dict):
+            for x in obj.values(): collect(x)
+        elif isinstance(obj,str):
+            x = requests.compat.urljoin(ref,obj)
+            if urlparse(x).scheme=="https" and urlparse(x).hostname=="2sc2.autoimg.cn" and "autohomecar" in x and x not in images:
+                images.append(x)
+    collect(car.get("piclist",[]))
+    remark = car.get("remark") or ""
+    if not isinstance(remark,str): remark = ""
+    if not car and not specs: return None
+    return dict(images=["/api/photo?url="+requests.utils.quote(x,safe="") for x in images][:100],
+        description=translate_title(remark), specs=specs, equipment=equipment, source="Che168 API")
+
+
 @app.route("/api/detail")
 def detail():
     url = request.args.get("url", "")
     u = urlparse(url)
     if u.scheme != "https" or u.hostname not in ("wap.che168.com", "www.che168.com", "che168.com", "pcm.che168.com"):
         return jsonify(error="Недопустимый адрес"), 400
+    from urllib.parse import parse_qs
+    infoid = parse_qs(u.query).get("infoid",[""])[0]
+    if not infoid:
+        match = re.search(r"/(\d{6,12})(?:\.html|/|$)",u.path)
+        infoid = match.group(1) if match else ""
+    if re.fullmatch(r"\d{6,12}",infoid):
+        data = api_car_detail(infoid)
+        if data and (data["images"] or data["specs"]):
+            return jsonify(data)
     try:
         response = requests.get(url, timeout=10, allow_redirects=False, headers={"User-Agent":"Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36", "Referer":BASE+"/"})
         response.raise_for_status()
