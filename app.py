@@ -179,11 +179,11 @@ def detail():
                 images.append(src)
         meta = soup.find("meta", attrs={"name":"description"})
         specs = {}
-        for label, key in [("生产日期","production"),("出厂日期","production"),("上牌时间","registration"),("首次上牌","registration"),("排量(mL)","engine"),("排量","engine"),("最大功率","power"),("最大马力","power"),("驱动方式","drive"),("变速箱","transmission"),("燃料类型","fuel")]:
+        for label, key in [("生产日期","production"),("出厂日期","production"),("上牌时间","registration"),("首次上牌","registration"),("排量(mL)","engine"),("排量","engine"),("最大功率","power"),("最大马力","power"),("驱动方式","drive"),("变速箱","transmission"),("燃料类型","fuel"),("车身颜色","color"),("颜色","color"),("车辆所在地","city"),("所在地","city"),("排放标准","emissions"),("变速箱类型","transmission"),("出厂时间","production"),("生产时间","production"),("发动机排量","engine"),("最大功率(kW)","power"),("最大马力(Ps)","power")]:
             for node in soup.find_all(string=lambda x: x and x.strip().rstrip("：:")==label):
                 parent = node.parent
                 val = parent.find_next_sibling()
-                if val and 0 < len(val.get_text(" ",strip=True)) < 60:
+                if key not in specs and val and 0 < len(val.get_text(" ",strip=True)) < 60:
                     specs[key] = val.get_text(" ",strip=True)
                     break
         description = ""
