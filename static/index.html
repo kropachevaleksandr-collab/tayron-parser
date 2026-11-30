@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tayron China</title>
+<style>
+*{box-sizing:border-box}
+body{background:#10151d;color:white;font:16px Arial;margin:0;padding:20px}
+main{max-width:900px;margin:auto}
+small{color:#93a5bb}
+h1{font-size:30px}
+button,input,select{width:100%;padding:14px;border:1px solid #435368;border-radius:10px;background:#202c3b;color:white;font-size:16px}
+button{background:#2865cb;border:0;font-weight:bold}
+button:disabled{opacity:.5}
+.filters{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:20px 0}
+label{display:grid;gap:8px}
+article{background:#1b2635;border-radius:14px;padding:18px;margin:12px 0}
+a{color:#90bdff}
+.price{font-size:26px;color:#65dfa3;font-weight:bold}
+#status{color:#aab8ca}
+</style>
+</head>
+<body>
+<main>
+<small>CHE168 · КИТАЙ</small>
+<h1>Volkswagen Tayron</h1>
+<button id="refresh" onclick="loadCars()">↻ Обновить объявления</button>
+<p id="status">Нажмите кнопку обновления</p>
+<div class="filters">
+<label>Год модели
+<select id="year" onchange="showCars()">
+<option value="">Все</option>
+</select>
+</label>
+<label>Пробег до, км
+<input id="mileage" type="number" min="0" oninput="showCars()" placeholder="Любой">
+</label>
+<label>Комплектация
+<select id="engine" onchange="showCars()">
+<option value="">Все</option>
+<option>280TSI</option>
+<option>330TSI</option>
+<option>380TSI</option>
+</select>
+</label>
+<label>Цена до, ¥
+<input id="price" type="number" min="0" oninput="showCars()" placeholder="Любая">
+</label>
+</div>
+<p id="count"></p>
+<section id="cars"></section>
+</main>
+<script>
+let cars=[];
+const $=id=>document.getElementById(id);
+
+async function loadCars(){
+ $('refresh').disabled=true;
+ $('status').textContent='Загрузка объявлений из Китая...';
+ try{
+  const r=await fetch('/api/cars',{cache:'no-store'});
+  const data=await r.json();
+  if(!r.ok||data.error)throw new Error(data.error||'Ошибка сервера');
+  cars=(data.cars||[]).map(c=>{
+   const t=c.title||'';
+   const y=t.match(/(20\d{2})款/);
+   const m=t.match(/([\d.]+)\s*万公里/);
+   const p=t.match(/([\d.]+)\s*万\s*$/);
+   return {
+    ...c,
+    year:y?y[1]:'',
+    mileage:m?Number(m[1])*10000:null,
+    price:p?Number(p[1])*10000:null
+   };
+  });
+  $('year').replaceChildren(new Option('Все',''));
+  [...new Set(cars.map(c=>c.year).filter(Boolean))].sort().reverse().forEach(y=>$('year').add(new Option(y,y)));
+  $('status').textContent='Обновлено: '+new Date().toLocaleString('ru-RU');
+  showCars();
+ }catch(e){
+  $('status').textContent='Ошибка: '+e.message;
+ }finally{
+  $('refresh').disabled=false;
+ }
+}
+
+function showCars(){
+ const list=cars.filter(c=>
+ (!$('year').value||c.year===$('year').value)&&
+ (!$('mileage').value||(c.mileage!==null&&c.mileage<=Number($('mileage').value)))&&
+ (!$('engine').value||c.title.includes($('engine').value))&&
+ (!$('price').value||(c.price!==null&&c.price<=Number($('price').value)))
+ );
+ $('count').textContent='Найдено: '+list.length+' из '+cars.length;
+ $('cars').replaceChildren();
+ list.forEach(c=>{
+  const card=document.createElement('article');
+  const h=document.createElement('h2');
+  h.textContent='Volkswagen Tayron '+c.year+' '+(c.title.match(/\d{3}TSI/)||[''])[0];
+  const p=document.createElement('p');
+  p.className='price';
+  p.textContent=c.price===null?'Цена не определена':c.price.toLocaleString('ru-RU')+' ¥';
+  const m=document.createElement('p');
+  m.textContent='Пробег: '+(c.mileage===null?'не указан':c.mileage.toLocaleString('ru-RU')+' км');
+  const d=document.createElement('p');
+  d.textContent=c.title;
+  const a=document.createElement('a');
+  a.href=c.url;
+  a.target='_blank';
+  a.rel='noopener noreferrer';
+  a.textContent='Открыть объявление →';
+  card.append(h,p,m,d,a);
+  $('cars').append(card);
+ });
+}
+</script>
+</body>
+</html>
