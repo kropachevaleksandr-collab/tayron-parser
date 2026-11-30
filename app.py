@@ -168,7 +168,26 @@ def detail():
             if src not in images and "autohomecar" in src.lower():
                 images.append(src)
         meta = soup.find("meta", attrs={"name":"description"})
-        return jsonify(images=["/api/photo?url="+requests.utils.quote(x,safe="") for x in images if urlparse(x).hostname=="2sc2.autoimg.cn"][:40], description=meta.get("content","") if meta else "")
+        specs = {}
+        for label, key in [("上牌时间","registration"),("首次上牌","registration"),("排量","engine"),("最大马力","power"),("驱动方式","drive"),("变速箱","transmission"),("燃料类型","fuel")]:
+            for node in soup.find_all(string=lambda x: x and x.strip().rstrip("：:")==label):
+                parent = node.parent
+                val = parent.find_next_sibling()
+                if val and 0 < len(val.get_text(" ",strip=True)) < 60:
+                    specs[key] = val.get_text(" ",strip=True)
+                    break
+        description = ""
+        for selector in [".car-description", ".car-desc", ".seller-description", '[class*="sellerDesc"]']:
+            node = soup.select_one(selector)
+            if node and node.get_text(" ",strip=True):
+                description = node.get_text(" ",strip=True)[:3000]
+                break
+        unique = {}
+        for x in images:
+            if urlparse(x).hostname == "2sc2.autoimg.cn" and "autohomecar" in x.lower():
+                key = x.split("autohomecar__")[-1].split(".jpg")[0].split(".webp")[0]
+                unique[key] = x
+        return jsonify(images=["/api/photo?url="+requests.utils.quote(x,safe="") for x in unique.values()][:100], description=description, specs=specs)
     except requests.RequestException:
         return jsonify(error="Источник недоступен"), 502
 
