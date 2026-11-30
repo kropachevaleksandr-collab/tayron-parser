@@ -66,6 +66,24 @@ def cars():
                 errors.append(n)
     return jsonify(cars=result, failed_pages=errors, rate=rate or None, rate_date=rate_date, page=n, pages=15)
 
+@app.route("/api/diagnostic")
+def diagnostic():
+    urls = {
+        "catalog": BASE + "/china/dazhong/tanyue/a0_0msdgscncgpi1ltocsp1exa0/",
+        "detail": "https://pcm.che168.com/2023/cardetail_rn/index?infoid=60485492&pvareaid=108223"
+    }
+    def inspect(item):
+        key, url = item
+        try:
+            resp = requests.get(url, timeout=10, headers={"User-Agent":"Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/130.0.0.0 Mobile Safari/537.36"})
+            soup = BeautifulSoup(resp.text, "html.parser")
+            anchors = [a for a in soup.find_all("a", href=True) if "探岳" in a.get_text(" ",strip=True)]
+            return key, dict(status=resp.status_code, final_url=resp.url, size=len(resp.content), scripts=[x.get("src") for x in soup.find_all("script") if x.get("src")][:30], sample_cards=[str(a)[:6000] for a in anchors[:2]], images=[str(x)[:500] for x in soup.find_all("img")[:15]], inline_scripts=[x.get_text()[:2500] for x in soup.find_all("script") if not x.get("src")][:8], text=soup.get_text(" ",strip=True)[:1500])
+        except requests.RequestException as e:
+            return key, dict(error=str(e))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        return jsonify(dict(pool.map(inspect, urls.items())))
+
 @app.route("/api/detail")
 def detail():
     url = request.args.get("url", "")
